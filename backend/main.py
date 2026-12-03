@@ -375,16 +375,21 @@ def create_app(db_url: str | None = None, images_dir: Path | None = None) -> Fas
             added += 1
         return {"added": added}
 
-    @app.delete("/api/history")
-    def clear_history(_: User = Depends(require_superadmin)) -> dict[str, str]:
+    @app.delete("/api/history/rack/{rack_id}")
+    def delete_rack_history(rack_id: str, _: User = Depends(require_superadmin)) -> dict[str, Any]:
         with SessionLocal() as db:
-            db.query(Inspection).delete()
+            rows = db.scalars(select(Inspection).where(Inspection.rack_id == rack_id)).all()
+            if not rows:
+                raise HTTPException(status_code=404, detail=f"Riwayat rak '{rack_id}' tidak ditemukan")
+            img_names = [r.annotated_image for r in rows]
+            for r in rows:
+                db.delete(r)
             db.commit()
-        for folder in (img_root, preview_root):
-            for p in folder.iterdir():
-                if p.is_file():
-                    p.unlink()
-        return {"status": "cleared"}
+        for name in img_names:
+            p = (img_root / name).resolve()
+            if p.is_file() and p.parent == img_root.resolve():
+                p.unlink()
+        return {"status": "deleted", "rack_id": rack_id, "deleted": len(img_names)}
 
     return app
 

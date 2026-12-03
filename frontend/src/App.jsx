@@ -113,10 +113,11 @@ export default function App() {
     }
   }
 
-  const handleClearHistory = async () => {
+  const handleDeleteRack = async (rackId) => {
+    if (!rackId) return
     setLoading(true)
     try {
-      await authFetch('/api/history', { method: 'DELETE' })
+      await authFetch(`/api/history/rack/${encodeURIComponent(rackId)}`, { method: 'DELETE' })
       await fetchAll()
     } finally {
       setLoading(false)
@@ -217,7 +218,7 @@ export default function App() {
             threshold={threshold}
             onRefresh={fetchAll}
             onSeedSamples={handleSeedSamples}
-            onClearHistory={handleClearHistory}
+            onDeleteRack={handleDeleteRack}
           />
         )}
         {activeTab === 'camera' && (

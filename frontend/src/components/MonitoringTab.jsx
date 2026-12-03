@@ -68,7 +68,7 @@ export default function MonitoringTab({
   threshold,
   onRefresh,
   onSeedSamples,
-  onClearHistory,
+  onDeleteRack,
 }) {
   const [dateFilter, setDateFilter] = useState('')
   const [selectedId, setSelectedId] = useState(null)
@@ -149,14 +149,14 @@ export default function MonitoringTab({
             Muat Contoh (sample/)
           </button>
 
-          {history.length > 0 && (
+          {selectedRecord && (
             <button
-              onClick={onClearHistory}
+              onClick={() => onDeleteRack(selectedRecord.rack_id)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 bg-[#18202A] hover:bg-[#FF453A]/20 border border-[#2A3544] hover:border-[#FF453A]/50 rounded-lg px-3 py-2 text-xs font-medium text-[#FF6961] cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Hapus Riwayat
+              Hapus Rak {selectedRecord.rack_id}
             </button>
           )}
         </div>

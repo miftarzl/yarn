@@ -225,7 +225,17 @@ def test_fastapi_backend_endpoints(tmp_path: Path) -> None:
     assert daily["totals"]["rack_count"] == 1
     assert daily["totals"]["total"] == 5
 
-    # Superadmin deletes operator & clears history
+    # Save a second rack (RAK-02) then delete only RAK-01
+    prev2 = dict(preview, rack_id="RAK-02", side="Sisi Kanan")
+    assert client.post("/api/inspections/save", headers=op_hdr, json=prev2).status_code == 200
+    assert len(client.get("/api/history", headers=adm_hdr).json()) == 2
+
+    # Operator cannot delete rack history; superadmin deletes only RAK-01
+    assert client.delete("/api/history/rack/RAK-01", headers=op_hdr).status_code == 403
+    del_res = client.delete("/api/history/rack/RAK-01", headers=adm_hdr)
+    assert del_res.status_code == 200 and del_res.json()["deleted"] == 1
+    remaining = client.get("/api/history", headers=adm_hdr).json()
+    assert len(remaining) == 1 and remaining[0]["rack_id"] == "RAK-02"
+
+    # Superadmin deletes operator
     assert client.delete(f"/api/users/{op_id}", headers=adm_hdr).status_code == 200
-    assert client.delete("/api/history", headers=adm_hdr).status_code == 200
-    assert client.get("/api/history", headers=adm_hdr).json() == []
