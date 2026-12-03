@@ -1,5 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Database, Layers, CheckCircle2, AlertTriangle, Trash2, RefreshCw, Maximize2, X } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Database,
+  Layers,
+  CheckCircle2,
+  AlertTriangle,
+  Trash2,
+  RefreshCw,
+  Maximize2,
+  X,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+} from 'lucide-react'
 import RackDiagram from './RackDiagram'
 import DetectionTable from './DetectionTable'
 
@@ -74,6 +86,15 @@ export default function MonitoringTab({
   const [selectedId, setSelectedId] = useState(null)
   const [selectedSlot, setSelectedSlot] = useState(null)
   const [fullscreenImg, setFullscreenImg] = useState(null)
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const dragRef = useRef(null)
+
+  const openFullscreen = (imgObj) => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+    setFullscreenImg(imgObj)
+  }
 
   useEffect(() => {
     if (!fullscreenImg) return
@@ -296,7 +317,7 @@ export default function MonitoringTab({
                     src={`/api/images/${selectedRecord.annotated_image}`}
                     alt={selectedRecord.source_image}
                     onClick={() =>
-                      setFullscreenImg({
+                      openFullscreen({
                         src: `/api/images/${selectedRecord.annotated_image}`,
                         title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
                       })
@@ -306,7 +327,7 @@ export default function MonitoringTab({
                   <button
                     type="button"
                     onClick={() =>
-                      setFullscreenImg({
+                      openFullscreen({
                         src: `/api/images/${selectedRecord.annotated_image}`,
                         title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
                       })
@@ -338,28 +359,90 @@ export default function MonitoringTab({
       {fullscreenImg && (
         <div
           onClick={() => setFullscreenImg(null)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 select-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-6xl flex items-center justify-between mb-3 px-2"
+            className="w-full max-w-6xl flex flex-wrap items-center justify-between gap-2 mb-3 px-2"
           >
             <span className="text-sm font-semibold text-[#F1F5F9]">{fullscreenImg.title}</span>
-            <button
-              type="button"
-              onClick={() => setFullscreenImg(null)}
-              className="inline-flex items-center gap-1.5 bg-[#18202A] hover:bg-[#FF453A]/20 border border-[#2A3544] hover:border-[#FF453A]/50 text-[#F1F5F9] hover:text-[#FF6961] rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-              Tutup (Esc)
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-1 bg-[#18202A] border border-[#2A3544] rounded-lg p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
+                  title="Zoom Out"
+                  className="p-1.5 rounded hover:bg-[#222C3A] text-[#CBD5E1] cursor-pointer"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <span className="px-2 font-mono font-bold text-[#F59E0B] tabular-nums min-w-[48px] text-center">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}
+                  title="Zoom In"
+                  className="p-1.5 rounded hover:bg-[#222C3A] text-[#CBD5E1] cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1)
+                    setPan({ x: 0, y: 0 })
+                  }}
+                  title="Reset Zoom"
+                  className="p-1.5 rounded hover:bg-[#222C3A] text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFullscreenImg(null)}
+                className="inline-flex items-center gap-1.5 bg-[#18202A] hover:bg-[#FF453A]/20 border border-[#2A3544] hover:border-[#FF453A]/50 text-[#F1F5F9] hover:text-[#FF6961] rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                Tutup (Esc)
+              </button>
+            </div>
           </div>
-          <img
-            src={fullscreenImg.src}
-            alt={fullscreenImg.title}
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[86vh] max-w-[95vw] object-contain rounded-lg border border-[#2A3544]"
-          />
+            onWheel={(e) => {
+              e.preventDefault()
+              const delta = e.deltaY < 0 ? 0.25 : -0.25
+              setZoom((z) => Math.min(4, Math.max(0.5, +(z + delta).toFixed(2))))
+            }}
+            onMouseDown={(e) => {
+              if (zoom <= 1) return
+              dragRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y }
+            }}
+            onMouseMove={(e) => {
+              if (!dragRef.current) return
+              setPan({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y })
+            }}
+            onMouseUp={() => {
+              dragRef.current = null
+            }}
+            onMouseLeave={() => {
+              dragRef.current = null
+            }}
+            className="w-full max-w-[95vw] h-[85vh] overflow-hidden flex items-center justify-center rounded-lg border border-[#2A3544] bg-[#0B0F14]"
+          >
+            <img
+              src={fullscreenImg.src}
+              alt={fullscreenImg.title}
+              draggable={false}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                cursor: zoom > 1 ? 'grab' : 'default',
+              }}
+              className="max-h-full max-w-full object-contain transition-transform duration-75"
+            />
+          </div>
         </div>
       )}
     </div>
