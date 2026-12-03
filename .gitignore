@@ -1,0 +1,31 @@
+# Environment & secrets
+.env
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data, outputs & training runs
+history/
+outputs/
+runs/
+*.cache
+*.db
+*.sqlite*
+
+# Base pretrained YOLO weights (keep weights/best.pt tracked)
+yolo11n.pt
+yolo26n.pt
+
+# OS / Editor
+.DS_Store
+Thumbs.db
