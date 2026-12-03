@@ -26,7 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 from backend.auth import create_token, decode_token, hash_password, verify_password
 from backend.db import Inspection, User, check_db_health, create_session_factory, init_db, make_engine
 from model import IMAGE_EXTS, YarnQCDetector, draw_detections
-from qc_utils import map_detections_to_rack
+from qc_utils import RACK_ROWS, map_detections_to_rack
 
 
 class LoginRequest(BaseModel):
@@ -182,6 +182,32 @@ def create_app(db_url: str | None = None, images_dir: Path | None = None) -> Fas
             init_db(engine)
         return {"status": "ok" if ok else "degraded", "db": "connected" if ok else "error", "detail": detail}
 
+    @app.get("/api/config")
+    def get_config() -> dict[str, Any]:
+        import os
+
+        prefix = os.environ.get("RACK_PREFIX", "RAK")
+        return {
+            "default_threshold": float(os.environ.get("DEFAULT_GRADATION_THRESHOLD", "0.30")),
+            "min_threshold": 0.10,
+            "max_threshold": 0.80,
+            "threshold_step": 0.02,
+            "rack_rows": list(RACK_ROWS),
+            "rack_total_slots": sum(RACK_ROWS),
+            "default_rack_id": f"{prefix}-01",
+            "roles": [
+                {"value": "operator", "label": "Operator (Hanya Scan)"},
+                {"value": "superadmin", "label": "Superadmin (Akses Penuh)"},
+            ],
+        }
+
+    def _user_payload(u: User) -> dict[str, Any]:
+        data = u.to_dict()
+        data["allowed_tabs"] = (
+            ["monitoring", "camera", "upload", "users"] if u.role == "superadmin" else ["camera", "upload"]
+        )
+        return data
+
     @app.post("/api/auth/login")
     def login(req: LoginRequest) -> dict[str, Any]:
         with SessionLocal() as db:
@@ -191,11 +217,11 @@ def create_app(db_url: str | None = None, images_dir: Path | None = None) -> Fas
             if not user.is_active:
                 raise HTTPException(status_code=403, detail="Akun dinonaktifkan oleh Superadmin")
             token = create_token(user.id, user.username, user.role)
-            return {"access_token": token, "user": user.to_dict()}
+            return {"access_token": token, "user": _user_payload(user)}
 
     @app.get("/api/auth/me")
     def auth_me(user: User = Depends(get_current_user)) -> dict[str, Any]:
-        return user.to_dict()
+        return _user_payload(user)
 
     @app.get("/api/users")
     def list_users(_: User = Depends(require_superadmin)) -> list[dict[str, Any]]:

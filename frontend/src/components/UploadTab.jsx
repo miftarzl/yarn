@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Upload, Play, Save, Check } from 'lucide-react'
+import { apiUrl } from '../config'
 import DetectionTable from './DetectionTable'
 
-export default function UploadTab({ threshold, samples, authFetch, onSaved }) {
-  const [rackId, setRackId] = useState('RAK-01')
+export default function UploadTab({ threshold, samples, defaultRackId = '', authFetch, onSaved }) {
+  const [rackId, setRackId] = useState(defaultRackId)
   const [results, setResults] = useState([])
   const [savedMap, setSavedMap] = useState({})
   const [busy, setBusy] = useState(false)
@@ -197,7 +198,7 @@ export default function UploadTab({ threshold, samples, authFetch, onSaved }) {
                   </div>
                 </div>
                 <div className="bg-[#11161D] border border-[#2A3544] rounded-lg p-2 flex justify-center">
-                  <img src={`/api/previews/${r.preview_image}`} alt={r.source_image} className="max-h-96 object-contain" />
+                  <img src={apiUrl(`/api/previews/${r.preview_image}`)} alt={r.source_image} className="max-h-96 object-contain" />
                 </div>
                 <DetectionTable detections={r.detections} />
               </div>

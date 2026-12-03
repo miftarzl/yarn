@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Lock, LogIn } from 'lucide-react'
+import { apiUrl } from '../config'
 
 export default function LoginPage({ health, onLogin }) {
   const [username, setUsername] = useState('')
@@ -12,7 +13,7 @@ export default function LoginPage({ health, onLogin }) {
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),

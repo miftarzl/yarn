@@ -12,6 +12,7 @@ import {
   ZoomOut,
   RotateCcw,
 } from 'lucide-react'
+import { apiUrl } from '../config'
 import RackDiagram from './RackDiagram'
 import DetectionTable from './DetectionTable'
 
@@ -76,6 +77,7 @@ function BarChartCard({ title, data, series }) {
 export default function MonitoringTab({
   dailyData,
   history,
+  rackRows = [],
   loading,
   threshold,
   onRefresh,
@@ -314,11 +316,11 @@ export default function MonitoringTab({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="relative bg-[#11161D] border border-[#2A3544] rounded-lg p-2 flex items-center justify-center group">
                   <img
-                    src={`/api/images/${selectedRecord.annotated_image}`}
+                    src={apiUrl(`/api/images/${selectedRecord.annotated_image}`)}
                     alt={selectedRecord.source_image}
                     onClick={() =>
                       openFullscreen({
-                        src: `/api/images/${selectedRecord.annotated_image}`,
+                        src: apiUrl(`/api/images/${selectedRecord.annotated_image}`),
                         title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
                       })
                     }
@@ -328,7 +330,7 @@ export default function MonitoringTab({
                     type="button"
                     onClick={() =>
                       openFullscreen({
-                        src: `/api/images/${selectedRecord.annotated_image}`,
+                        src: apiUrl(`/api/images/${selectedRecord.annotated_image}`),
                         title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
                       })
                     }
@@ -341,6 +343,7 @@ export default function MonitoringTab({
                 </div>
                 <RackDiagram
                   slotStates={selectedRecord.slot_states}
+                  rackRows={rackRows}
                   selectedSlot={selectedSlot}
                   onSelectSlot={(s) => setSelectedSlot(s === selectedSlot ? null : s)}
                 />

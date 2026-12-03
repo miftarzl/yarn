@@ -1,12 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { UserPlus, Trash2, Power, KeyRound } from 'lucide-react'
 
-export default function UsersTab({ authFetch, currentUser }) {
+export default function UsersTab({ authFetch, currentUser, roles = [] }) {
+  const roleOptions =
+    roles.length > 0
+      ? roles
+      : [
+          { value: 'operator', label: 'Operator (Hanya Scan)' },
+          { value: 'superadmin', label: 'Superadmin (Akses Penuh)' },
+        ]
   const [users, setUsers] = useState([])
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('operator')
+  const [role, setRole] = useState(roleOptions[0].value)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState({ type: '', text: '' })
   const [resetTarget, setResetTarget] = useState(null)
@@ -131,8 +138,11 @@ export default function UsersTab({ authFetch, currentUser }) {
               onChange={(e) => setRole(e.target.value)}
               className="w-full bg-[#11161D] border border-[#2A3544] focus:border-[#F59E0B] focus:outline-none rounded-lg px-3 py-2 text-xs text-[#F1F5F9]"
             >
-              <option value="operator">Operator (Hanya Scan)</option>
-              <option value="superadmin">Superadmin (Akses Penuh)</option>
+              {roleOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 

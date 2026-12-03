@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, Camera, Upload, Users, SlidersHorizontal, LogOut } from 'lucide-react'
+import { apiUrl } from './config'
 import LoginPage from './components/LoginPage'
 import MonitoringTab from './components/MonitoringTab'
 import CameraStationTab from './components/CameraStationTab'
@@ -7,10 +8,10 @@ import UploadTab from './components/UploadTab'
 import UsersTab from './components/UsersTab'
 
 const ALL_TABS = [
-  { id: 'monitoring', label: 'Monitoring & Riwayat', icon: BarChart3, roles: ['superadmin'] },
-  { id: 'camera', label: 'Stasiun 2 Kamera (Rak)', icon: Camera, roles: ['superadmin', 'operator'] },
-  { id: 'upload', label: 'Inspeksi Upload', icon: Upload, roles: ['superadmin', 'operator'] },
-  { id: 'users', label: 'Kelola Akun', icon: Users, roles: ['superadmin'] },
+  { id: 'monitoring', label: 'Monitoring & Riwayat', icon: BarChart3 },
+  { id: 'camera', label: 'Stasiun 2 Kamera (Rak)', icon: Camera },
+  { id: 'upload', label: 'Inspeksi Upload', icon: Upload },
+  { id: 'users', label: 'Kelola Akun', icon: Users },
 ]
 
 export default function App() {
@@ -24,7 +25,17 @@ export default function App() {
     }
   })
 
-  const [activeTab, setActiveTab] = useState('monitoring')
+  const [config, setConfig] = useState({
+    default_threshold: 0.3,
+    min_threshold: 0.1,
+    max_threshold: 0.8,
+    threshold_step: 0.02,
+    rack_rows: [],
+    rack_total_slots: 37,
+    default_rack_id: '',
+    roles: [],
+  })
+  const [activeTab, setActiveTab] = useState('')
   const [threshold, setThreshold] = useState(0.3)
   const [health, setHealth] = useState({ status: 'loading', db: 'checking', detail: '' })
   const [dailyData, setDailyData] = useState({ totals: { rack_count: 0, total: 0, pass_count: 0, fail_count: 0 }, daily: [] })
@@ -40,9 +51,9 @@ export default function App() {
   }, [])
 
   const authFetch = useCallback(
-    async (url, opts = {}) => {
+    async (path, opts = {}) => {
       const headers = { ...(opts.headers || {}), Authorization: `Bearer ${token}` }
-      const res = await fetch(url, { ...opts, headers })
+      const res = await fetch(apiUrl(path), { ...opts, headers })
       if (res.status === 401) {
         handleLogout()
       }
@@ -53,7 +64,8 @@ export default function App() {
 
   const visibleTabs = useMemo(() => {
     if (!user) return []
-    return ALL_TABS.filter((t) => t.roles.includes(user.role))
+    const allowed = user.allowed_tabs || (user.role === 'superadmin' ? ['monitoring', 'camera', 'upload', 'users'] : ['camera', 'upload'])
+    return ALL_TABS.filter((t) => allowed.includes(t.id))
   }, [user])
 
   useEffect(() => {
@@ -65,9 +77,14 @@ export default function App() {
   const fetchAll = useCallback(async () => {
     setLoading(true)
     try {
-      const hRes = await fetch('/api/health')
+      const [hRes, cRes] = await Promise.all([fetch(apiUrl('/api/health')), fetch(apiUrl('/api/config'))])
       const hJson = await hRes.json()
       setHealth(hJson)
+      if (cRes.ok) {
+        const cfg = await cRes.json()
+        setConfig(cfg)
+        setThreshold((prev) => (prev === 0.3 ? cfg.default_threshold : prev))
+      }
 
       if (!token) return
       const meRes = await authFetch('/api/auth/me')
@@ -79,7 +96,8 @@ export default function App() {
       const sRes = await authFetch('/api/samples')
       if (sRes.ok) setSamples(await sRes.json())
 
-      if (hJson.db === 'connected' && me.role === 'superadmin') {
+      const allowed = me.allowed_tabs || []
+      if (hJson.db === 'connected' && allowed.includes('monitoring')) {
         const [dRes, histRes] = await Promise.all([authFetch('/api/daily'), authFetch('/api/history')])
         if (dRes.ok) setDailyData(await dRes.json())
         if (histRes.ok) setHistory(await histRes.json())
@@ -168,9 +186,9 @@ export default function App() {
               <span className="text-[#94A3B8]">Gradasi:</span>
               <input
                 type="range"
-                min="0.10"
-                max="0.80"
-                step="0.02"
+                min={config.min_threshold}
+                max={config.max_threshold}
+                step={config.threshold_step}
                 value={threshold}
                 onChange={(e) => setThreshold(parseFloat(e.target.value))}
                 className="w-20 accent-[#F59E0B]"
@@ -210,10 +228,11 @@ export default function App() {
       )}
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
-        {activeTab === 'monitoring' && user.role === 'superadmin' && (
+        {activeTab === 'monitoring' && visibleTabs.some((t) => t.id === 'monitoring') && (
           <MonitoringTab
             dailyData={dailyData}
             history={history}
+            rackRows={config.rack_rows}
             loading={loading}
             threshold={threshold}
             onRefresh={fetchAll}
@@ -225,20 +244,23 @@ export default function App() {
           <CameraStationTab
             threshold={threshold}
             samples={samples}
+            rackRows={config.rack_rows}
+            defaultRackId={config.default_rack_id}
             authFetch={authFetch}
-            onSaved={user.role === 'superadmin' ? fetchAll : undefined}
+            onSaved={visibleTabs.some((t) => t.id === 'monitoring') ? fetchAll : undefined}
           />
         )}
         {activeTab === 'upload' && (
           <UploadTab
             threshold={threshold}
             samples={samples}
+            defaultRackId={config.default_rack_id}
             authFetch={authFetch}
-            onSaved={user.role === 'superadmin' ? fetchAll : undefined}
+            onSaved={visibleTabs.some((t) => t.id === 'monitoring') ? fetchAll : undefined}
           />
         )}
-        {activeTab === 'users' && user.role === 'superadmin' && (
-          <UsersTab authFetch={authFetch} currentUser={user} />
+        {activeTab === 'users' && visibleTabs.some((t) => t.id === 'users') && (
+          <UsersTab authFetch={authFetch} currentUser={user} roles={config.roles} />
         )}
       </main>
     </div>

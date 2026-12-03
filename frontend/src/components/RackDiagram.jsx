@@ -1,14 +1,16 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 
-const RACK_ROWS = [7, 8, 7, 8, 7]
-
-function getRackSlots() {
+function buildRackSlots(rackRows) {
   const slots = []
-  RACK_ROWS.forEach((count, rIdx) => {
-    const sy = 0.12 + rIdx * 0.19
-    const [xStart, xSpan] = count === 7 ? [0.11, 0.78] : [0.07, 0.86]
+  const rowCount = rackRows.length
+  const yStart = 0.12
+  const yStep = rowCount > 1 ? 0.76 / (rowCount - 1) : 0
+  rackRows.forEach((count, rIdx) => {
+    const sy = yStart + rIdx * yStep
+    const isNarrow = count === Math.min(...rackRows) && Math.min(...rackRows) !== Math.max(...rackRows)
+    const [xStart, xSpan] = isNarrow ? [0.11, 0.78] : [0.07, 0.86]
     for (let cIdx = 0; cIdx < count; cIdx++) {
-      const sx = xStart + cIdx * (xSpan / (count - 1))
+      const sx = count > 1 ? xStart + cIdx * (xSpan / (count - 1)) : 0.5
       slots.push({
         sx,
         sy,
@@ -19,10 +21,11 @@ function getRackSlots() {
   return slots
 }
 
-const SLOTS = getRackSlots()
-
-export default function RackDiagram({ slotStates, selectedSlot, onSelectSlot }) {
-  const states = slotStates && slotStates.length === 37 ? slotStates : Array(37).fill('EMPTY')
+export default function RackDiagram({ slotStates, rackRows = [], selectedSlot, onSelectSlot }) {
+  const rows = rackRows.length > 0 ? rackRows : [7, 8, 7, 8, 7]
+  const slots = useMemo(() => buildRackSlots(rows), [rows])
+  const totalSlots = slots.length
+  const states = slotStates && slotStates.length === totalSlots ? slotStates : Array(totalSlots).fill('EMPTY')
   const w = 900
   const h = 500
   const padX = 24
@@ -31,6 +34,7 @@ export default function RackDiagram({ slotStates, selectedSlot, onSelectSlot }) 
   const innerW = w - 2 * padX
   const innerH = botY - topY
   const radius = 30
+  const yStep = rows.length > 1 ? 0.76 / (rows.length - 1) : 0
 
   return (
     <div className="bg-[#11161D] border border-[#2A3544] rounded-lg p-3">
@@ -48,8 +52,8 @@ export default function RackDiagram({ slotStates, selectedSlot, onSelectSlot }) 
         />
 
         {/* Horizontal Rack Bars */}
-        {RACK_ROWS.map((_, rIdx) => {
-          const ry = topY + (0.12 + rIdx * 0.19) * innerH
+        {rows.map((_, rIdx) => {
+          const ry = topY + (0.12 + rIdx * yStep) * innerH
           return (
             <line
               key={rIdx}
@@ -63,8 +67,8 @@ export default function RackDiagram({ slotStates, selectedSlot, onSelectSlot }) 
           )
         })}
 
-        {/* 37 Yarn Cone Positions */}
-        {SLOTS.map((slot, idx) => {
+        {/* Yarn Cone Positions */}
+        {slots.map((slot, idx) => {
           const cx = padX + slot.sx * innerW
           const cy = topY + slot.sy * innerH
           const state = states[idx] || 'EMPTY'
@@ -123,7 +127,9 @@ export default function RackDiagram({ slotStates, selectedSlot, onSelectSlot }) 
             Kosong
           </span>
         </div>
-        <span>37 Posisi Rak (7-8-7-8-7)</span>
+        <span>
+          {totalSlots} Posisi Rak ({rows.join('-')})
+        </span>
       </div>
     </div>
   )

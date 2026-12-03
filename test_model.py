@@ -169,6 +169,11 @@ def test_fastapi_backend_endpoints(tmp_path: Path) -> None:
     assert h.status_code == 200
     assert h.json()["db"] == "connected"
 
+    cfg = client.get("/api/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["rack_rows"] == [7, 8, 7, 8, 7]
+    assert cfg.json()["default_rack_id"] == "RAK-01"
+
     # Unauthenticated requests must be rejected
     assert client.get("/api/daily").status_code == 401
     assert client.get("/api/users").status_code == 401

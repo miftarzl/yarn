@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Camera, RotateCcw, Upload, Save, Check } from 'lucide-react'
+import { apiUrl } from '../config'
 import RackDiagram from './RackDiagram'
 import DetectionTable from './DetectionTable'
 
-function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSampleIdx, authFetch, onSaved }) {
+function CameraPanel({ title, sideLabel, rackId, rackRows, threshold, samples, defaultSampleIdx, authFetch, onSaved }) {
   const [sourceMode, setSourceMode] = useState('sample')
   const [selectedSample, setSelectedSample] = useState('')
   const [uploadedFile, setUploadedFile] = useState(null)
@@ -138,7 +139,8 @@ function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSamp
     }
   }
 
-  const emptyCount = scanResult?.slot_states ? scanResult.slot_states.filter((s) => s === 'EMPTY').length : 37
+  const totalSlots = rackRows.length > 0 ? rackRows.reduce((a, b) => a + b, 0) : 37
+  const emptyCount = scanResult?.slot_states ? scanResult.slot_states.filter((s) => s === 'EMPTY').length : totalSlots
 
   return (
     <div className="bg-[#18202A] border border-[#2A3544] rounded-xl p-4 space-y-4">
@@ -192,7 +194,7 @@ function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSamp
       <div className="relative aspect-[5/3] w-full bg-[#0B0F14] border border-[#2A3544] rounded-lg overflow-hidden flex items-center justify-center">
         {scanResult ? (
           <img
-            src={`/api/previews/${scanResult.preview_image}`}
+            src={apiUrl(`/api/previews/${scanResult.preview_image}`)}
             alt={scanResult.source_image}
             className="w-full h-full object-contain"
           />
@@ -202,7 +204,7 @@ function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSamp
           <img src={uploadedPreviewUrl} alt="Preview" className="w-full h-full object-contain" />
         ) : sourceMode === 'sample' && selectedSample ? (
           <img
-            src={`/api/samples/${encodeURIComponent(selectedSample)}`}
+            src={apiUrl(`/api/samples/${encodeURIComponent(selectedSample)}`)}
             alt={selectedSample}
             className="w-full h-full object-contain"
           />
@@ -272,6 +274,7 @@ function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSamp
         <div className="text-xs font-semibold text-[#CBD5E1]">Gambaran Posisi Rak ({sideLabel})</div>
         <RackDiagram
           slotStates={scanResult?.slot_states}
+          rackRows={rackRows}
           selectedSlot={selectedSlot}
           onSelectSlot={(s) => setSelectedSlot(s === selectedSlot ? null : s)}
         />
@@ -314,8 +317,8 @@ function CameraPanel({ title, sideLabel, rackId, threshold, samples, defaultSamp
   )
 }
 
-export default function CameraStationTab({ threshold, samples, authFetch, onSaved }) {
-  const [rackId, setRackId] = useState('RAK-01')
+export default function CameraStationTab({ threshold, samples, rackRows = [], defaultRackId = '', authFetch, onSaved }) {
+  const [rackId, setRackId] = useState(defaultRackId)
   const [rackEpoch, setRackEpoch] = useState(0)
   const [savedSides, setSavedSides] = useState({ left: false, right: false })
 
@@ -386,6 +389,7 @@ export default function CameraStationTab({ threshold, samples, authFetch, onSave
           title="Kamera 1 — Sisi Kiri"
           sideLabel="Sisi Kiri"
           rackId={rackId}
+          rackRows={rackRows}
           threshold={threshold}
           samples={samples}
           defaultSampleIdx={0}
@@ -400,6 +404,7 @@ export default function CameraStationTab({ threshold, samples, authFetch, onSave
           title="Kamera 2 — Sisi Kanan"
           sideLabel="Sisi Kanan"
           rackId={rackId}
+          rackRows={rackRows}
           threshold={threshold}
           samples={samples}
           defaultSampleIdx={1}
