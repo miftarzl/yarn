@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { Database, Layers, CheckCircle2, AlertTriangle, Trash2, RefreshCw } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Database, Layers, CheckCircle2, AlertTriangle, Trash2, RefreshCw, Maximize2, X } from 'lucide-react'
 import RackDiagram from './RackDiagram'
 import DetectionTable from './DetectionTable'
 
@@ -73,6 +73,16 @@ export default function MonitoringTab({
   const [dateFilter, setDateFilter] = useState('')
   const [selectedId, setSelectedId] = useState(null)
   const [selectedSlot, setSelectedSlot] = useState(null)
+  const [fullscreenImg, setFullscreenImg] = useState(null)
+
+  useEffect(() => {
+    if (!fullscreenImg) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setFullscreenImg(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullscreenImg])
 
   const filteredHistory = useMemo(() => {
     if (!dateFilter) return history
@@ -281,12 +291,32 @@ export default function MonitoringTab({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#11161D] border border-[#2A3544] rounded-lg p-2 flex items-center justify-center">
+                <div className="relative bg-[#11161D] border border-[#2A3544] rounded-lg p-2 flex items-center justify-center group">
                   <img
                     src={`/api/images/${selectedRecord.annotated_image}`}
                     alt={selectedRecord.source_image}
-                    className="max-h-72 w-auto object-contain rounded"
+                    onClick={() =>
+                      setFullscreenImg({
+                        src: `/api/images/${selectedRecord.annotated_image}`,
+                        title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
+                      })
+                    }
+                    className="max-h-72 w-auto object-contain rounded cursor-zoom-in"
                   />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFullscreenImg({
+                        src: `/api/images/${selectedRecord.annotated_image}`,
+                        title: `${selectedRecord.rack_id} (${selectedRecord.side}) — ${selectedRecord.source_image}`,
+                      })
+                    }
+                    title="Lihat Full Screen"
+                    className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 bg-[#18202A]/90 hover:bg-[#F59E0B] text-[#F1F5F9] hover:text-[#0F141A] border border-[#2A3544] rounded-lg px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    Full Screen
+                  </button>
                 </div>
                 <RackDiagram
                   slotStates={selectedRecord.slot_states}
@@ -304,6 +334,34 @@ export default function MonitoringTab({
           )}
         </div>
       </div>
+
+      {fullscreenImg && (
+        <div
+          onClick={() => setFullscreenImg(null)}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-6xl flex items-center justify-between mb-3 px-2"
+          >
+            <span className="text-sm font-semibold text-[#F1F5F9]">{fullscreenImg.title}</span>
+            <button
+              type="button"
+              onClick={() => setFullscreenImg(null)}
+              className="inline-flex items-center gap-1.5 bg-[#18202A] hover:bg-[#FF453A]/20 border border-[#2A3544] hover:border-[#FF453A]/50 text-[#F1F5F9] hover:text-[#FF6961] rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              Tutup (Esc)
+            </button>
+          </div>
+          <img
+            src={fullscreenImg.src}
+            alt={fullscreenImg.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[86vh] max-w-[95vw] object-contain rounded-lg border border-[#2A3544]"
+          />
+        </div>
+      )}
     </div>
   )
 }
