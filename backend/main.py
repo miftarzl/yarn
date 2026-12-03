@@ -41,6 +41,10 @@ class CreateUserRequest(BaseModel):
     role: str = "operator"
 
 
+class ResetPasswordRequest(BaseModel):
+    new_password: str
+
+
 class SampleInspectRequest(BaseModel):
     filename: str
     rack_id: str = "RAK-01"
@@ -233,6 +237,22 @@ def create_app(db_url: str | None = None, images_dir: Path | None = None) -> Fas
             db.commit()
             db.refresh(u)
             return u.to_dict()
+
+    @app.patch("/api/users/{user_id}/password")
+    def reset_user_password(
+        user_id: int,
+        req: ResetPasswordRequest,
+        _: User = Depends(require_superadmin),
+    ) -> dict[str, str]:
+        if len(req.new_password) < 4:
+            raise HTTPException(status_code=400, detail="Password baru minimal 4 karakter")
+        with SessionLocal() as db:
+            u = db.get(User, user_id)
+            if u is None:
+                raise HTTPException(status_code=404, detail="User tidak ditemukan")
+            u.password_hash = hash_password(req.new_password)
+            db.commit()
+            return {"status": "password_updated", "username": u.username}
 
     @app.delete("/api/users/{user_id}")
     def delete_user(user_id: int, current: User = Depends(require_superadmin)) -> dict[str, str]:

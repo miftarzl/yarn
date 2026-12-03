@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { UserPlus, Trash2, Power } from 'lucide-react'
+import { UserPlus, Trash2, Power, KeyRound } from 'lucide-react'
 
 export default function UsersTab({ authFetch, currentUser }) {
   const [users, setUsers] = useState([])
@@ -9,6 +9,8 @@ export default function UsersTab({ authFetch, currentUser }) {
   const [role, setRole] = useState('operator')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState({ type: '', text: '' })
+  const [resetTarget, setResetTarget] = useState(null)
+  const [newPassword, setNewPassword] = useState('')
 
   const loadUsers = useCallback(async () => {
     try {
@@ -56,6 +58,25 @@ export default function UsersTab({ authFetch, currentUser }) {
   const handleDelete = async (u) => {
     const res = await authFetch(`/api/users/${u.id}`, { method: 'DELETE' })
     if (res.ok) loadUsers()
+  }
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault()
+    if (!resetTarget) return
+    setMsg({ type: '', text: '' })
+    const res = await authFetch(`/api/users/${resetTarget.id}/password`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ new_password: newPassword }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      setMsg({ type: 'err', text: data.detail || 'Gagal reset password' })
+      return
+    }
+    setMsg({ type: 'ok', text: `Password untuk '${resetTarget.username}' berhasil direset.` })
+    setResetTarget(null)
+    setNewPassword('')
   }
 
   return (
@@ -138,8 +159,44 @@ export default function UsersTab({ authFetch, currentUser }) {
         </form>
       </div>
 
-      <div className="lg:col-span-8 bg-[#18202A] border border-[#2A3544] rounded-xl p-5">
-        <h3 className="text-base font-semibold text-[#F1F5F9] mb-3">Daftar Akun Terdaftar ({users.length})</h3>
+      <div className="lg:col-span-8 bg-[#18202A] border border-[#2A3544] rounded-xl p-5 space-y-4">
+        <h3 className="text-base font-semibold text-[#F1F5F9]">Daftar Akun Terdaftar ({users.length})</h3>
+        {resetTarget && (
+          <form
+            onSubmit={handleResetPassword}
+            className="flex flex-wrap items-center gap-2 bg-[#11161D] border border-[#F59E0B]/50 rounded-lg p-3 text-xs"
+          >
+            <span className="text-[#CBD5E1]">
+              Reset password <strong className="text-[#F59E0B]">{resetTarget.username}</strong>:
+            </span>
+            <input
+              type="password"
+              required
+              minLength={4}
+              autoFocus
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Password baru (min 4 karakter)"
+              className="flex-1 min-w-[180px] bg-[#18202A] border border-[#2A3544] focus:border-[#F59E0B] focus:outline-none rounded-lg px-3 py-1.5 text-[#F1F5F9]"
+            />
+            <button
+              type="submit"
+              className="bg-[#F59E0B] hover:bg-[#D97706] text-[#0F141A] font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              Simpan Password
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null)
+                setNewPassword('')
+              }}
+              className="bg-[#18202A] border border-[#2A3544] text-[#CBD5E1] px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              Batal
+            </button>
+          </form>
+        )}
         <div className="overflow-x-auto rounded-lg border border-[#2A3544] bg-[#141A22]">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#1C2530] text-[#94A3B8] uppercase border-b border-[#2A3544]">
@@ -175,6 +232,17 @@ export default function UsersTab({ authFetch, currentUser }) {
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right space-x-2">
+                      <button
+                        onClick={() => {
+                          setResetTarget(u)
+                          setNewPassword('')
+                        }}
+                        title="Reset Password"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#18202A] border border-[#2A3544] hover:border-[#F59E0B] text-[#F59E0B] cursor-pointer"
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        Reset PW
+                      </button>
                       {!isSelf && (
                         <>
                           <button

@@ -237,5 +237,11 @@ def test_fastapi_backend_endpoints(tmp_path: Path) -> None:
     remaining = client.get("/api/history", headers=adm_hdr).json()
     assert len(remaining) == 1 and remaining[0]["rack_id"] == "RAK-02"
 
+    # Superadmin resets operator password; operator cannot call reset endpoint
+    assert client.patch(f"/api/users/{op_id}/password", headers=op_hdr, json={"new_password": "hack"}).status_code == 403
+    assert client.patch(f"/api/users/{op_id}/password", headers=adm_hdr, json={"new_password": "newpass99"}).status_code == 200
+    assert client.post("/api/auth/login", json={"username": "op1", "password": "op123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "op1", "password": "newpass99"}).status_code == 200
+
     # Superadmin deletes operator
     assert client.delete(f"/api/users/{op_id}", headers=adm_hdr).status_code == 200
