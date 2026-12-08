@@ -26,7 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 from backend.auth import create_token, decode_token, hash_password, verify_password
 from backend.db import Inspection, User, check_db_health, create_session_factory, init_db, make_engine
 from model import IMAGE_EXTS, YarnQCDetector, draw_detections
-from qc_utils import RACK_ROWS, map_detections_to_rack
+from rack_utils import RACK_ROWS, map_detections_to_rack
 
 
 class LoginRequest(BaseModel):

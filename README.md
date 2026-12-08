@@ -39,9 +39,13 @@ d:\benang\
 ├── weights/best.onnx    # Model YOLO11n untuk inference saat deploy
 ├── model.py             # Core model deteksi & CLI
 ├── qc_utils.py          # Helper pemetaan rak & utilitas bersama
+├── rack_utils.py        # Helper ringan pemetaan rak untuk backend & UI
 ├── test_model.py        # Pengujian unit & integrasi API/UI
 ├── PRD.md               # Product Requirements Document
-├── requirements.txt     # Dependensi Python
+├── requirements.txt     # Dependensi runtime FastAPI
+├── requirements-ui.txt  # Dependensi tambahan Streamlit
+├── requirements-dev.txt # Dependensi UI + pengujian
+├── requirements-training.txt # Dependensi training/ekspor ONNX
 └── .env.example         # Template konfigurasi DATABASE_URL
 ```
 
@@ -52,6 +56,10 @@ d:\benang\
 ### 1. Environment Python & Database PostgreSQL
 ```powershell
 pip install -r requirements.txt
+```
+File ini hanya memuat kebutuhan runtime backend. Jika perlu menjalankan dashboard Streamlit lama, instal tambahannya:
+```powershell
+pip install -r requirements-ui.txt
 ```
 Buat database `benang_qc` di PostgreSQL, lalu salin `.env.example` menjadi `.env` dan sesuaikan koneksi PostgreSQL Anda:
 ```env
@@ -107,5 +115,6 @@ Perintah training juga otomatis mengekspor `best.pt` hasil training ke ONNX.
 ## Pengujian
 
 ```powershell
+pip install -r requirements-dev.txt
 python -m pytest -v test_model.py
 ```
