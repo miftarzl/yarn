@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,16 @@ from skimage.feature import peak_local_max
 from skimage.segmentation import watershed
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-DEFAULT_WEIGHTS = Path(__file__).resolve().parent / "weights" / "best.pt"
+DEFAULT_WEIGHTS = Path(__file__).resolve().parent / "weights" / "best.onnx"
+YOLO_INPUT_SIZE = 640
+YOLO_STRIDE = 32
+
+
+@lru_cache(maxsize=4)
+def _load_onnx_session(model_path: str) -> Any:
+    import onnxruntime as ort
+
+    return ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
 
 
 @dataclass
@@ -116,7 +126,11 @@ class YarnQCDetector:
     ) -> None:
         self.gradation_threshold = gradation_threshold
         self.yolo_conf = yolo_conf
-        self.yolo_model = None
+        self.onnx_session: Any | None = None
+        self.onnx_input_name = ""
+        self.onnx_input_height = YOLO_INPUT_SIZE
+        self.onnx_input_width = YOLO_INPUT_SIZE
+        self.onnx_dynamic_spatial = True
         if weights == "":
             resolved = None
         elif weights is not None:
@@ -124,9 +138,23 @@ class YarnQCDetector:
         else:
             resolved = DEFAULT_WEIGHTS if DEFAULT_WEIGHTS.exists() else None
         if resolved is not None:
-            from ultralytics import YOLO
-
-            self.yolo_model = YOLO(str(resolved))
+            if not resolved.is_file():
+                raise FileNotFoundError(f"Model file not found: {resolved}")
+            if resolved.suffix.lower() != ".onnx":
+                raise ValueError("Inference requires an .onnx model; use --export-onnx for a .pt file")
+            self.onnx_session = _load_onnx_session(str(resolved.resolve()))
+            model_input = self.onnx_session.get_inputs()[0]
+            input_shape = model_input.shape
+            if len(input_shape) != 4 or input_shape[1] != 3:
+                raise ValueError(f"Unsupported ONNX input shape: {input_shape}")
+            if isinstance(input_shape[2], int):
+                self.onnx_input_height = input_shape[2]
+            if isinstance(input_shape[3], int):
+                self.onnx_input_width = input_shape[3]
+            self.onnx_dynamic_spatial = not (
+                isinstance(input_shape[2], int) and isinstance(input_shape[3], int)
+            )
+            self.onnx_input_name = model_input.name
 
     def predict(self, image_path: str | Path) -> dict[str, Any]:
         img = cv2.imread(str(image_path))
@@ -139,7 +167,7 @@ class YarnQCDetector:
         if img is None or img.size == 0:
             raise ValueError("Empty image array provided")
         h, w = img.shape[:2]
-        detections = self._detect_with_yolo(img) if self.yolo_model is not None else self._detect_uv_cones(img)
+        detections = self._detect_with_onnx(img) if self.onnx_session is not None else self._detect_uv_cones(img)
         return {
             "image": image_name,
             "width": w,
@@ -147,17 +175,70 @@ class YarnQCDetector:
             "detections": [asdict(d) for d in detections],
         }
 
-    def _detect_with_yolo(self, img: np.ndarray) -> list[ConeDetection]:
-        res = self.yolo_model.predict(img, conf=self.yolo_conf, iou=0.55, verbose=False)[0]
-        detections: list[ConeDetection] = []
-        if res.boxes is None:
-            return detections
+    def _detect_with_onnx(self, img: np.ndarray) -> list[ConeDetection]:
         h, w = img.shape[:2]
-        for box in res.boxes:
-            x1, y1, x2, y2 = [int(round(v)) for v in box.xyxy[0].tolist()]
+        ratio = min(self.onnx_input_width / w, self.onnx_input_height / h)
+        resized_w, resized_h = max(1, int(round(w * ratio))), max(1, int(round(h * ratio)))
+        pad_w = self.onnx_input_width - resized_w
+        pad_h = self.onnx_input_height - resized_h
+        if self.onnx_dynamic_spatial:
+            pad_w %= YOLO_STRIDE
+            pad_h %= YOLO_STRIDE
+        pad_x, pad_y = pad_w / 2.0, pad_h / 2.0
+
+        resized = cv2.resize(img, (resized_w, resized_h), interpolation=cv2.INTER_LINEAR)
+        left, right = int(round(pad_x - 0.1)), int(round(pad_x + 0.1))
+        top, bottom = int(round(pad_y - 0.1)), int(round(pad_y + 0.1))
+        boxed = cv2.copyMakeBorder(
+            resized,
+            top,
+            bottom,
+            left,
+            right,
+            cv2.BORDER_CONSTANT,
+            value=(114, 114, 114),
+        )
+        tensor = np.ascontiguousarray(boxed[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32) / 255.0
+        output = self.onnx_session.run(None, {self.onnx_input_name: tensor})[0]
+        if output.ndim != 3 or output.shape[0] != 1 or output.shape[1] != 5:
+            raise RuntimeError(f"Unsupported ONNX output shape: {output.shape}; expected [1, 5, N]")
+
+        candidates = output[0].T
+        candidates = candidates[candidates[:, 4] >= self.yolo_conf]
+        if not candidates.size:
+            return []
+
+        boxes = [
+            [
+                float(cx - bw / 2.0),
+                float(cy - bh / 2.0),
+                float(bw),
+                float(bh),
+            ]
+            for cx, cy, bw, bh, _ in candidates
+        ]
+        keep = cv2.dnn.NMSBoxes(
+            boxes,
+            [float(score) for score in candidates[:, 4]],
+            self.yolo_conf,
+            0.55,
+        )
+        detections: list[ConeDetection] = []
+        for idx in np.asarray(keep).reshape(-1):
+            cx, cy, bw, bh, confidence = candidates[int(idx)]
+            x1, y1, x2, y2 = [
+                int(round(value))
+                for value in (
+                    (cx - bw / 2.0 - pad_x) / ratio,
+                    (cy - bh / 2.0 - pad_y) / ratio,
+                    (cx + bw / 2.0 - pad_x) / ratio,
+                    (cy + bh / 2.0 - pad_y) / ratio,
+                )
+            ]
             x1, y1 = max(0, x1), max(0, y1)
             x2, y2 = min(w - 1, x2), min(h - 1, y2)
-            conf = float(box.conf[0].item())
+            if x2 <= x1 or y2 <= y1:
+                continue
             roi = img[y1:y2, x1:x2]
             if roi.size == 0:
                 continue
@@ -177,7 +258,7 @@ class YarnQCDetector:
                     class_name="yarn_cone",
                     qc_status=status,
                     gradation_score=g_score,
-                    confidence=round(conf, 3),
+                    confidence=round(float(confidence), 3),
                     has_core=True,
                     metrics=metrics,
                 )
@@ -361,20 +442,47 @@ def train_yolo(data_yaml: str, base_model: str = "yolo11n.pt", epochs: int = 50,
     return Path(results.save_dir) / "weights" / "best.pt"
 
 
+def export_yolo_onnx(weights: str | Path, imgsz: int = YOLO_INPUT_SIZE) -> Path:
+    """Export trained YOLO weights for CPU inference without Ultralytics at runtime."""
+    from ultralytics import YOLO
+
+    exported = YOLO(str(weights)).export(
+        format="onnx",
+        imgsz=imgsz,
+        dynamic=True,
+        nms=False,
+        opset=17,
+    )
+    return Path(exported)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="UV Yarn Cone Detection & QC Gradation Model")
     parser.add_argument("--input", default="sample", help="Image file or folder path")
     parser.add_argument("--output", default="outputs", help="Output folder for annotated images and JSON")
-    parser.add_argument("--weights", default=None, help="Optional trained YOLO .pt weights")
+    parser.add_argument("--weights", default=None, help="Optional ONNX model, or source .pt with --export-onnx")
     parser.add_argument("--threshold", type=float, default=0.30, help="Gradation score threshold for FAIL_QC")
     parser.add_argument("--export-yolo", action="store_true", help="Export YOLO .txt pre-labels")
+    parser.add_argument("--export-onnx", action="store_true", help="Export a trained .pt model to ONNX")
     parser.add_argument("--train-data", default=None, help="Train YOLO with dataset.yaml instead of inference")
     parser.add_argument("--epochs", type=int, default=50, help="YOLO training epochs")
     args = parser.parse_args()
 
+    if args.train_data and args.export_onnx:
+        parser.error("--train-data and --export-onnx cannot be used together")
+
     if args.train_data:
         best = train_yolo(args.train_data, epochs=args.epochs)
         print(f"Trained weights saved to: {best}")
+        onnx_path = export_yolo_onnx(best)
+        print(f"Exported ONNX model saved to: {onnx_path}")
+        return
+
+    if args.export_onnx:
+        if not args.weights:
+            parser.error("--export-onnx requires --weights <trained .pt file>")
+        onnx_path = export_yolo_onnx(args.weights)
+        print(f"Exported ONNX model saved to: {onnx_path}")
         return
 
     in_path = Path(args.input)

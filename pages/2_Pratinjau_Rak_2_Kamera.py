@@ -195,9 +195,9 @@ def main() -> None:
         rack_id = st.text_input("Kode Rak", value="RAK-01")
         threshold = st.slider("Threshold Gradasi FAIL_QC", min_value=0.10, max_value=0.80, value=0.30, step=0.02)
         weights_input = st.text_input(
-            "Path Bobot YOLO (.pt, opsional)",
+            "Path Model ONNX (.onnx, opsional)",
             value="",
-            help="Kosongkan untuk otomatis memakai weights/best.pt hasil training.",
+            help="Kosongkan untuk otomatis memakai weights/best.onnx.",
         )
 
     try:

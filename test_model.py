@@ -63,6 +63,22 @@ def test_detector_on_sample_images() -> None:
         assert any(d["qc_status"] == "FAIL_QC" for d in res["detections"]), f"Missed FAIL_QC in {p.name}"
 
 
+def test_default_detector_does_not_import_ultralytics(monkeypatch) -> None:
+    import builtins
+
+    original_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name == "ultralytics" or name.startswith("ultralytics."):
+            raise AssertionError("Ultralytics must not be imported during inference")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    sample = sorted(Path("sample").glob("*.jpeg"))[0]
+    result = YarnQCDetector().predict(sample)
+    assert len(result["detections"]) == 5
+
+
 def test_predict_array_and_upload_page(tmp_path: Path, monkeypatch) -> None:
     from streamlit.testing.v1 import AppTest
 

@@ -9,7 +9,7 @@ Sistem Computer Vision untuk mendeteksi gulungan benang (*yarn cone*) di bawah s
 ## Fitur Utama
 
 1. **Model Deteksi & Analisis Gradasi ([model.py](model.py)):**
-   - **Lokalisasi Bounding Box:** memakai model **YOLO11n** terlatih (`weights/best.pt`) dengan fallback detektor UV berbasis OpenCV jika bobot belum tersedia.
+   - **Lokalisasi Bounding Box:** memakai model **YOLO11n** terlatih (`weights/best.onnx`) melalui ONNX Runtime CPU; Ultralytics tidak diperlukan saat aplikasi berjalan. Jika bobot ONNX belum tersedia, sistem memakai fallback detektor UV berbasis OpenCV.
    - **Analisis Gradasi Warna:** mengukur pergeseran kromatisitas CIE L\*a\*b\* (`sector_delta_ab`, `radial_delta_ab`) dan rasio kanal `(G - R) / B` antar sektor pada permukaan benang (mengabaikan lubang inti gelap dan stiker pantulan).
 2. **Backend REST API + PostgreSQL ([backend/](backend/)):**
    - Dibangun dengan **FastAPI + SQLAlchemy + PostgreSQL**.
@@ -35,7 +35,8 @@ d:\benang\
 ├── frontend/            # Aplikasi React + Vite + Tailwind CSS
 ├── dataset/             # Dataset anotasi YOLO (sample)
 ├── sample/              # 10 citra sampel UV (FAIL QC)
-├── weights/best.pt      # Bobot YOLO11n hasil training
+├── weights/best.pt      # Bobot sumber untuk training/ekspor
+├── weights/best.onnx    # Model YOLO11n untuk inference saat deploy
 ├── model.py             # Core model deteksi & CLI
 ├── qc_utils.py          # Helper pemetaan rak & utilitas bersama
 ├── test_model.py        # Pengujian unit & integrasi API/UI
@@ -86,10 +87,20 @@ Buka `http://localhost:5173` di browser dan login menggunakan akun `admin` / `ad
 ```powershell
 # Jalankan deteksi pada folder sample/
 python model.py --input sample --output outputs
+```
+
+### C. Training / Ekspor Model (opsional)
+Ultralytics hanya diperlukan di lingkungan training/ekspor, bukan di server inference:
+```powershell
+pip install -r requirements-training.txt
+
+# Ekspor bobot terlatih ke ONNX (menghasilkan file di samping .pt)
+python model.py --export-onnx --weights weights/best.pt
 
 # Training ulang YOLO setelah menambah dataset berlabel
 python model.py --train-data dataset/dataset_full.yaml --epochs 100
 ```
+Perintah training juga otomatis mengekspor `best.pt` hasil training ke ONNX.
 
 ---
 
